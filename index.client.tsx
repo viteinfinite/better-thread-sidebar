@@ -16,6 +16,7 @@ import { SwipeRow } from "./client/swipe-row";
 import { Collapse, useListFade } from "./client/collapse";
 import { TypeScaleContext, typeScaleFor, useTypeScale } from "./client/typography";
 
+// These keys keep the prefix T3-Sidebar uses, so chats settled or snoozed there stay that way here.
 const settledKey = "thread-inbox.settled";
 /** No longer written; still cleared on restore so older settles do not leave it behind. */
 const settledAtKey = "thread-inbox.settledAt";
@@ -1063,7 +1064,7 @@ function InboxBody(view: Props) {
     }
   }
 
-  return <View testID="thread-inbox-layout" style={[s.panel, { backgroundColor: colors.surface0 }]}
+  return <View testID="better-thread-sidebar-layout" style={[s.panel, { backgroundColor: colors.surface0 }]}
     onLayout={event => setPanelHeight(event.nativeEvent.layout.height)}>
     {/* Paseo draws the sidebar toggle, Search and New workspace above this view. History buttons are ours. */}
     <View style={[s.toolbar, view.layout.compact && { minHeight: 48, gap: 2 }]}>
@@ -1087,7 +1088,7 @@ function InboxBody(view: Props) {
         <Icon name="Folder" size={icon(16)} color={selectedProject ? colors.accent : colors.foregroundMuted} />
       </Pressable>
       {Platform.OS === "web" && navigationAvailable && <Pressable accessibilityRole="button"
-        accessibilityLabel="Sidebar navigation" testID="thread-inbox-navigation" onPress={closePicker} style={[s.iconButton, t.iconButton]}>
+        accessibilityLabel="Sidebar navigation" testID="better-thread-sidebar-navigation" onPress={closePicker} style={[s.iconButton, t.iconButton]}>
         <Icon name="Menu" size={icon(16)} color="#fff" />
       </Pressable>}
     </View>
@@ -1231,5 +1232,5 @@ const s = StyleSheet.create({
 });
 
 export default function contribute(client: PluginClientContext) {
-  return client.addSidebarView({ id: "inbox", title: "T3-Sidebar", Component: Inbox });
+  return client.addSidebarView({ id: "inbox", title: "Better Thread Sidebar", Component: Inbox });
 }

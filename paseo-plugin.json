@@ -1,7 +1,7 @@
 {
-  "id": "thread-inbox",
-  "name": "T3-Sidebar",
-  "description": "Organize Paseo chats in a searchable inbox with working and settled sections.",
+  "id": "better-thread-sidebar",
+  "name": "Better Thread Sidebar",
+  "description": "A compact chat sidebar with shared workspace cards, subagents, snoozing, and working and settled sections.",
   "requirements": {
     "paseo": ">=0.21.0"
   },

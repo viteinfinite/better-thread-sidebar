@@ -9,13 +9,13 @@ import { Platform } from "react-native";
 export function dockNavigation(onAvailable: (available: boolean) => void) {
   if (Platform.OS !== "web" || typeof document === "undefined") return;
   const searchStyle = document.createElement("style");
-  searchStyle.textContent = '[data-testid="thread-inbox-layout"] input:focus { outline: none; }';
+  searchStyle.textContent = '[data-testid="better-thread-sidebar-layout"] input:focus { outline: none; }';
   document.head.append(searchStyle);
   let docked: { button: HTMLElement; navigation: HTMLElement; cleanup: () => void } | undefined;
   const sync = () => {
     const sidebar = findSidebar();
     const navigation = sidebar?.querySelector<HTMLElement>('[data-testid="sidebar-nav-scroll"]') ?? undefined;
-    const button = sidebar?.querySelector<HTMLElement>('[data-testid="thread-inbox-navigation"]') ?? undefined;
+    const button = sidebar?.querySelector<HTMLElement>('[data-testid="better-thread-sidebar-navigation"]') ?? undefined;
     if (docked?.button !== button || docked?.navigation !== navigation) {
       docked?.cleanup();
       docked = sidebar && button && navigation
@@ -37,7 +37,7 @@ export function dockNavigation(onAvailable: (available: boolean) => void) {
 }
 
 function findSidebar() {
-  const marker = document.querySelector('[data-testid="thread-inbox-layout"]');
+  const marker = document.querySelector('[data-testid="better-thread-sidebar-layout"]');
   let sidebar = marker?.parentElement;
   while (sidebar && !sidebar.querySelector('[data-testid="sidebar-footer-bottom-line"]')) {
     sidebar = sidebar.parentElement;
@@ -70,7 +70,7 @@ function mountNavigation(sidebar: HTMLElement, button: HTMLElement, navigation: 
   if (footer) footer.style.borderTopWidth = "0px";
   const previousNav = navigation.style.cssText;
   const previousSeparator = separator?.style.display;
-  const menuId = navigation.id || "thread-inbox-native-navigation";
+  const menuId = navigation.id || "better-thread-sidebar-native-navigation";
   const previousId = navigation.id;
   navigation.id = menuId;
   button.setAttribute("aria-controls", menuId);
@@ -84,7 +84,7 @@ function mountNavigation(sidebar: HTMLElement, button: HTMLElement, navigation: 
     navigation.style.display = open ? "flex" : "none";
     if (!open) return;
     const bounds = button.getBoundingClientRect();
-    const panel = sidebar.querySelector('[data-testid="thread-inbox-layout"]')?.getBoundingClientRect();
+    const panel = sidebar.querySelector('[data-testid="better-thread-sidebar-layout"]')?.getBoundingClientRect();
     if (!panel) return;
     const background = getComputedStyle(navigation.parentElement ?? navigation).backgroundColor;
     Object.assign(navigation.style, {

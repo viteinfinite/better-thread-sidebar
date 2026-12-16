@@ -1,5 +1,5 @@
 {
-  "name": "paseo-thread-inbox",
+  "name": "paseo-better-thread-sidebar",
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
@@ -14,7 +14,7 @@
   "description": "A searchable inbox sidebar for Paseo chats",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/safouane2de-del/paseo-T3-Sidebar.git"
+    "url": "git+https://github.com/viteinfinite/better-thread-sidebar.git"
   },
   "files": [
     "paseo-plugin.json",
