@@ -26,6 +26,13 @@ Better Thread Sidebar began as a fork of [T3-Sidebar](https://github.com/safouan
 
 The provider icon assets are from Paseo and are covered by LICENSE.paseo. The initial sidebar design was informed by bb-plugin-t3sidebar, whose license is included in LICENSE.upstream.
 
+## What's new in 1.3.1
+
+- Renamed to Better Thread Sidebar.
+- Cards use the text sizes, weights and spacing of Paseo's own sidebar rows, and follow the font size set in Settings > Appearance.
+- Machine names are colored. Paseo does not share the color you gave a machine with plugins, so it may differ.
+- Bold titles mark only the chats waiting for your answer or approval.
+
 ## What's new in 1.3.0
 
 - Open chats in the same workspace share one card, "2 tabs in ...", with a row for each chat.
