@@ -9,12 +9,13 @@ import { FlatList, Icon, copyText } from "@getpaseo/plugin/client/ui";
 import {
   dockNavigation, elementTop, navigateHistory, onCardPointer, openAddProject, viewportSize,
 } from "./client/web";
+import { hostColor } from "./client/host-color";
 import { projectBadgeColors } from "./client/project-color";
 import { pinFilled } from "./client/pin-icon";
 import { providerIcons } from "./client/provider-icons";
 import { SwipeRow } from "./client/swipe-row";
 import { Collapse, useListFade } from "./client/collapse";
-import { TypeScaleContext, typeScaleFor, useTypeScale } from "./client/typography";
+import { defaultFontSize, TypeScaleContext, typeScaleFor, useTypeScale } from "./client/typography";
 
 // These keys keep the prefix T3-Sidebar uses, so chats settled or snoozed there stay that way here.
 const settledKey = "thread-inbox.settled";
@@ -97,6 +98,8 @@ function agentPhase(agent: Pick<PluginAgentSnapshot, "status" | "attentionReason
     failed,
     working: !failed && (agent.status === "running" || agent.status === "initializing"),
     done: (agent.status === "idle" && agent.attentionReason === "finished") || agent.status === "closed",
+    /** Stopped on a question or an approval; the only state that makes a title bold. */
+    waiting: agent.attentionReason === "permission",
   };
 }
 
@@ -214,7 +217,7 @@ function FoldChevron({ count, open, toggle, colors }: {
   return <Pressable accessibilityRole="button" accessibilityLabel={count + " subagents"}
     accessibilityState={{ expanded: open }} onPress={toggle}
     onHoverIn={() => setHover(true)} onHoverOut={() => setHover(false)}
-    hitSlop={compact ? 10 : 6} style={[s.initials, t.initials, hover && { backgroundColor: colors.border }]}>
+    hitSlop={compact ? 10 : 6} style={[s.initials, t.initials, compact && s.foldCompact, hover && { backgroundColor: colors.border }]}>
     <Icon name={open ? "ChevronDown" : "ChevronRight"} size={icon(13)} color={hover ? colors.foreground : colors.foregroundMuted} />
   </Pressable>;
 }
@@ -228,9 +231,9 @@ function SubagentRow({ reference, view }: { reference: AgentRef; view: Props }) 
 }
 
 /** A compact, indented cell for one child agent in the unfolded subagent list. */
-function SubagentCell({ reference, workspace, view, title, provider, activity, working, failed, done, attention }: {
+function SubagentCell({ reference, workspace, view, title, provider, activity, working, failed, done, waiting, attention }: {
   reference: AgentRef; workspace: WorkspaceRef; view: Props; title: string; provider: string; activity: string;
-  working: boolean; failed: boolean; done: boolean; attention: boolean;
+  working: boolean; failed: boolean; done: boolean; waiting: boolean; attention: boolean;
 }) {
   const { colors } = view.theme;
   const item = useWorkspace(workspace);
@@ -245,7 +248,7 @@ function SubagentCell({ reference, workspace, view, title, provider, activity, w
     style={[s.subagentRow, { backgroundColor: selected || hover ? colors.surface2 : "transparent" }]}>
     <AgentIcon provider={provider} colors={colors} />
     <Text numberOfLines={1} style={[t.subagentTitle, s.grow,
-      { color: colors.foreground, fontWeight: selected || done ? "600" : "400" }]}>{title}</Text>
+      { color: colors.foreground, fontWeight: waiting ? "600" : "400" }]}>{title}</Text>
     <StatusIndicator failed={failed} working={working} done={done} attention={attention} age={age}
       workingSince={item?.status === "running" ? item.statusEnteredAt : null} colors={colors} />
   </Pressable>;
@@ -276,7 +279,7 @@ function WorkspaceChatRow({ reference, item, view, pending, change, subagents, g
   }), [hasAgent]);
   if (!agent) return null;
   const { colors } = view.theme;
-  const { failed, working, done } = agentPhase(agent);
+  const { failed, working, done, waiting } = agentPhase(agent);
   const attention = agent.requiresAttention && !done;
   const title = chatTitle(agent);
   const selected = view.active.agent?.key === reference.key;
@@ -302,7 +305,7 @@ function WorkspaceChatRow({ reference, item, view, pending, change, subagents, g
         {!showTick && <AgentIcon provider={agent.provider} colors={colors} />}
         <Text numberOfLines={1} style={[t.subagentTitle, s.grow, {
           color: working ? "#469fff" : failed ? colors.statusDanger : colors.foreground,
-          fontWeight: selected || done ? "600" : "400",
+          fontWeight: waiting ? "600" : "400",
         }]}>{title}</Text>
         {attention && <Icon name="CircleDot" size={icon(10)} color={colors.accent} />}
         {!!item.branch && <Text numberOfLines={1} style={[t.small, s.shrink, { color: colors.foregroundMuted }]}>
@@ -318,7 +321,7 @@ function WorkspaceChatRow({ reference, item, view, pending, change, subagents, g
     compact={view.layout.compact} colors={colors} onClose={() => setMenuAnchor(null)} covers="chat" />}
   {subagents.length > 0 && <Collapse open={open}
     style={[s.chatSubagents, compact && s.chatSubagentsCompact,
-      grouped && (compact ? s.foldGroupedCompact : s.foldGrouped)]}>
+      grouped && (compact ? s.chatFoldGroupedCompact : s.chatFoldGrouped)]}>
     {subagents.map(child => <SubagentRow key={child.key} reference={child} view={view} />)}
   </Collapse>}
   </>;
@@ -366,7 +369,7 @@ const ThreadRow = React.memo(function ThreadRow({ reference, shelf, pending, cha
 }) {
   const agent = useAgent(reference);
   if (!agent) return null;
-  const { failed, done } = agentPhase(agent);
+  const { failed, done, waiting } = agentPhase(agent);
   const snoozeStored = agent.metadata?.[snoozedUntilKey];
   return <ThreadCard reference={reference} workspace={agent.workspace} shelf={shelf} pending={pending}
     change={change} revive={revive} notify={notify} view={view} title={chatTitle(agent)}
@@ -374,7 +377,7 @@ const ThreadRow = React.memo(function ThreadRow({ reference, shelf, pending, cha
     chats={shelf === "inbox" || shelf === "working" ? chatsOf.get(agent.workspace.key) ?? noChildren : noChildren}
     childrenOf={childrenOf}
     pendingKeys={pendingKeys}
-    activity={agent.lastActivityAt} failed={failed} done={done} attention={agent.requiresAttention && !done}
+    activity={agent.lastActivityAt} failed={failed} done={done} waiting={waiting} attention={agent.requiresAttention && !done}
     snoozedUntil={typeof snoozeStored === "string" ? snoozeStored : null} />;
 });
 
@@ -607,12 +610,12 @@ function ThreadMenu({ reference, workspace, item, title, settled, snoozed, pendi
 const InProjectGroup = React.createContext(false);
 
 function ThreadCard({ reference, workspace, shelf, pending, change, revive, notify, view, title, provider, activity,
-  failed, done, attention, snoozedUntil, subagents, chats, pendingKeys, childrenOf }: {
+  failed, done, waiting, attention, snoozedUntil, subagents, chats, pendingKeys, childrenOf }: {
   childrenOf: ChildrenOf;
   reference: AgentRef; workspace: WorkspaceRef; shelf: Shelf; pending: boolean; change: Change; revive: Revive;
   subagents: readonly AgentRef[]; chats: readonly AgentRef[]; pendingKeys: ReadonlyMap<string, boolean>;
   notify: (message: string) => void; view: Props;
-  title: string; provider: string; activity: string; failed: boolean; done: boolean; attention: boolean;
+  title: string; provider: string; activity: string; failed: boolean; done: boolean; waiting: boolean; attention: boolean;
   snoozedUntil: string | null;
 }) {
   const item = useWorkspace(workspace);
@@ -684,18 +687,19 @@ function ThreadCard({ reference, workspace, shelf, pending, change, revive, noti
   // Pin and settle buttons cover the end of the title line on hover, so nothing moves. Touch layouts have the
   // swipe and the long-press menu instead.
   const actionsShown = hover && !compact && Platform.OS === "web";
-  const titleHeight = compactRow ? (compact ? 20 : 18) : compact ? 22 : 20;
-  const paddingVertical = compactRow ? (compact ? 8 : 5) : compact ? 10 : 8;
   const foldable = !shared && subagents.length > 0;
   // Cut off from the end when space is short: the branch goes first, the project last.
-  const details = [!grouped && project, host, !shared && item.branch].filter(Boolean).join(" \u00b7 ");
+  const before = grouped ? "" : project + " \u00b7 ";
+  const after = !shared && item.branch ? " \u00b7 " + item.branch : "";
+  const hostTint = hostLabel == null ? colors.foregroundMuted
+    : hostColor(reference.hostId, hosts.map(entry => entry.serverId), colors.surface0);
   return <>
   {compactRow && <DraftReviver reference={reference} revive={revive} />}
   <SwipeRow enabled={swipe} locked={pending || snoozeBusy} label={action} icon={actionIcon}
     tint={settled || snoozed ? colors.accent : colors.statusSuccess}
     tintForeground={settled || snoozed ? colors.accentForeground : "#fff"}
     idle={colors.surface2} idleForeground={colors.foregroundMuted} onCommit={() => { void runAction(); }}>
-  <View ref={cardRef} style={[s.card, compact && s.cardCompact, grouped && s.groupedCard, {
+  <View ref={cardRef} style={[s.card, grouped && s.groupedCard, {
     backgroundColor: selected || hover ? colors.surface2 : grouped ? "transparent" : colors.surface0,
   }]}>
     <Pressable accessibilityRole="button"
@@ -703,7 +707,7 @@ function ThreadCard({ reference, workspace, shelf, pending, change, revive, noti
       accessibilityState={{ selected }}
       onPress={() => shared ? view.navigation.openWorkspace(workspace) : view.navigation.openAgent(reference)}
       onLongPress={() => { if (Platform.OS !== "web" || compact) setMenuOpen(true); }}
-      style={[s.cardBody, { paddingLeft: grouped ? 7 : 10, paddingVertical }]}>
+      style={s.cardBody}>
       {/* In a project bracket the header carries the badge. */}
       {!grouped && <View style={{ height: titleHeight, justifyContent: "center" }}>
         <View style={[s.initials, t.initials, { backgroundColor: badge.background }]}>
@@ -711,9 +715,10 @@ function ThreadCard({ reference, workspace, shelf, pending, change, revive, noti
         </View>
       </View>}
       <View style={s.grow}>
-        <View style={[s.line, { minHeight: titleHeight }]}>
-          <Text numberOfLines={1} style={[compactRow ? t.rowTitle : t.title, s.grow, { marginVertical: 0,
-            color: colors.foreground, fontWeight: selected || (done && !shared && !compactRow) ? "600" : "400" }]}>{heading}</Text>
+        <View style={s.line}>
+          <Text numberOfLines={1} style={[t.title, s.grow, s.cardTitle, { color: colors.foreground,
+            // On a shared card, the waiting chat's own row is bold instead.
+            fontWeight: waiting && !shared ? "600" : "400" }]}>{heading}</Text>
           {item.pinnedAt != null && <Icon icon={pinFilled} size={icon(11)} color={colors.foregroundMuted} />}
           {/* A shared card carries its chats' time: the running timer, or the newest activity. */}
           {compactRow ? <Text style={[t.small, { color: colors.foregroundMuted }]}>{settled ? age : snoozeLabel}</Text>
@@ -722,9 +727,11 @@ function ThreadCard({ reference, workspace, shelf, pending, change, revive, noti
             : working ? <WorkingTime since={item.status === "running" ? item.statusEnteredAt : null} />
             : <SharedAge chats={chats} colors={colors} />}
         </View>
-        <View style={[s.line, compactRow && !compact && { minHeight: 16 }]}>
+        <View style={s.metaLine}>
           {!shared && <AgentIcon provider={provider} colors={colors} />}
-          <Text numberOfLines={1} style={[t.small, s.grow, { color: colors.foregroundMuted }]}>{details}</Text>
+          <Text numberOfLines={1} style={[t.small, s.grow, { color: colors.foregroundMuted }]}>
+            {before}<Text style={{ color: hostTint }}>{host}</Text>{after}
+          </Text>
           {foldable && <FoldChevron count={subagents.length} open={subagentsOpen}
             toggle={() => setSubagentsOpen(open => !open)} colors={colors} />}
         </View>
@@ -734,7 +741,7 @@ function ThreadCard({ reference, workspace, shelf, pending, change, revive, noti
       settled={settled} snoozed={snoozed} pending={pending} change={change} anchor={menuAnchor}
       compact={view.layout.compact} colors={colors} onClose={() => setMenuOpen(false)} covers={shared ? "workspace" : "both"} />}
     {actionsShown && <View style={[s.actions, {
-      top: paddingVertical + titleHeight / 2 - actionSize / 2, backgroundColor: colors.surface2,
+      top: cardPadding + titleHeight / 2 - actionSize / 2, backgroundColor: colors.surface2,
     }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={(item.pinnedAt ? "Unpin " : "Pin ") + heading}
         disabled={pinBusy} onHoverIn={() => setPinHover(true)} onHoverOut={() => setPinHover(false)}
@@ -762,7 +769,7 @@ function ThreadCard({ reference, workspace, shelf, pending, change, revive, noti
     </View>}
   </View>
   </SwipeRow>
-    {shared && <View style={[s.chats, compact && s.chatsCompact, grouped && s.chatsGrouped]}>
+    {shared && <View style={s.chats}>
       {chats.map(chat => <WorkspaceChatRow key={chat.key} reference={chat} item={item} view={view} grouped={grouped}
         subagents={childrenOf.get(childrenKey(workspace.key, chat.id)) ?? noChildren}
         pending={pendingKeys.has(chat.key)} change={change} />)}
@@ -839,7 +846,9 @@ function BracketGroup({ color, wash, children }: { color: string; wash?: string;
 }
 
 function Inbox(view: Props) {
-  const scale = typeScaleFor(view.layout.compact);
+  const { compact } = view.layout;
+  const { sm, base } = view.theme.fontSize ?? defaultFontSize;
+  const scale = React.useMemo(() => typeScaleFor(compact, { sm, base }), [compact, sm, base]);
   return <TypeScaleContext.Provider value={scale}><InboxBody {...view} /></TypeScaleContext.Provider>;
 }
 
@@ -1122,7 +1131,7 @@ function InboxBody(view: Props) {
       </ScrollView>
     </View>}
     {view.layout.compact ? <FlatList style={s.grow} data={compactSections} windowSize={7} stickyHeaderIndices={compactSticky}
-        contentContainerStyle={[s.list, s.listCompact]} keyboardShouldPersistTaps="handled" extraData={renderChat}
+        contentContainerStyle={s.list} keyboardShouldPersistTaps="handled" extraData={renderChat}
         keyExtractor={entry => entry.key}
         renderItem={({ item: entry }) => "settled" in entry
           ? <Animated.View style={settledFade.style}>{renderChat(entry.settled, "settled")}</Animated.View>
@@ -1165,6 +1174,10 @@ const groupRadius = 8;
 /** Size of the pin and settle buttons shown on hover. */
 const actionSize = 26;
 
+/** Card metrics, the same as Paseo's own sidebar rows. */
+const cardPadding = 8;
+const titleHeight = 20;
+
 const s = StyleSheet.create({
   panel: { flex: 1, minHeight: 0 },
   menuBackdrop: { flex: 1, justifyContent: "center", padding: 8 },
@@ -1184,9 +1197,14 @@ const s = StyleSheet.create({
   projectPicker: { marginHorizontal: 4, maxHeight: "55%", borderRadius: 6, borderWidth: StyleSheet.hairlineWidth },
   projectSearch: { flexDirection: "row", alignItems: "center", paddingHorizontal: 8, gap: 4, borderBottomWidth: 1 },
   projectRow: { minHeight: 32, flexDirection: "row", gap: 8, alignItems: "center", paddingHorizontal: 8, borderRadius: 4 },
-  list: { paddingHorizontal: 6, paddingVertical: 4 },
-  card: { marginHorizontal: 4, marginVertical: 1, borderRadius: 6 },
-  line: { flexDirection: "row", alignItems: "center", minHeight: 20, gap: 6 },
+  list: { paddingHorizontal: 8, paddingVertical: 4 },
+  card: { marginVertical: 1, borderRadius: 6 },
+  line: { flexDirection: "row", alignItems: "center", minHeight: titleHeight, gap: 6 },
+  // With the line's own gap this leaves 8px before the time.
+  cardTitle: { marginRight: 2 },
+  metaLine: { flexDirection: "row", alignItems: "center", minHeight: 16, gap: 3 },
+  // The phone chevron is taller than the line it sits on; this keeps it from stretching the card.
+  foldCompact: { marginVertical: -2 },
   // The leading box shared by project badges, fold chevrons and host icons, so the text after them lines up.
   initials: { minWidth: 18, borderRadius: 4, height: 16, justifyContent: "center", alignItems: "center" },
   status: { flexDirection: "row", alignItems: "center", gap: 4 },
@@ -1194,35 +1212,32 @@ const s = StyleSheet.create({
   action: { width: actionSize, height: actionSize, alignItems: "center", justifyContent: "center" },
   // Chat rows start at their card's title, and subagents start past their parent's agent icon. Compact and
   // grouped variants follow the card's own margin, badge size and padding.
-  chats: { paddingHorizontal: 4, paddingBottom: 2 },
-  chatRow: { paddingLeft: 34, paddingRight: 10, marginVertical: 1, borderRadius: 6 },
-  chatRowGrouped: { paddingLeft: 7 },
+  chats: { paddingBottom: 2 },
+  chatRow: { paddingLeft: 34, paddingRight: 12, marginVertical: 1, borderRadius: 6 },
+  chatRowGrouped: { paddingLeft: 8 },
   chatPress: { minHeight: 26, paddingVertical: 3 },
   // The agent icon's width, with a wider press area around it.
   rowTick: { padding: 4, margin: -4 },
   chatSubagents: { paddingLeft: 41 },
-  subagents: { paddingLeft: 45, paddingRight: 4, paddingVertical: 2 },
-  subagentRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 26, paddingHorizontal: 10,
+  subagents: { paddingLeft: 38, paddingVertical: 2 },
+  subagentRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 26, paddingLeft: 10, paddingRight: 12,
     paddingVertical: 4, marginVertical: 1, borderRadius: 6 },
   toggle: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 },
-  // Phones: cards, chat rows and shelf labels all start and end 16px from the screen edge, like Paseo's header.
-  // That is the list's 4px, then 2 + 10 in a card or chat row, or 12 in a shelf label.
-  listCompact: { paddingHorizontal: 4 },
-  cardBody: { flexDirection: "row", alignItems: "flex-start", gap: 6, paddingRight: 10 },
-  cardCompact: { marginHorizontal: 2 },
-  toggleCompact: { paddingHorizontal: 12 },
-  chatsCompact: { paddingHorizontal: 2 },
+  cardBody: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingVertical: cardPadding,
+    paddingLeft: 8, paddingRight: 12 },
+  // Phones draw shelf labels inside the list, so they take the cards' own insets.
+  toggleCompact: { paddingHorizontal: 0, paddingLeft: 8, paddingRight: 12 },
   chatRowCompact: { paddingLeft: 38 },
   chatSubagentsCompact: { paddingLeft: 47 },
-  subagentsCompact: { paddingLeft: 49, paddingRight: 2 },
-  chatsGrouped: { paddingHorizontal: 0 },
-  foldGrouped: { paddingLeft: 14, paddingRight: 0 },
-  foldGroupedCompact: { paddingLeft: 16, paddingRight: 0 },
-  // Grouped text starts 17px in (ungrouped cards: 14): group margin 2 + padding 8 + card padding 7.
-  group: { paddingLeft: groupRadius, marginHorizontal: 2, marginVertical: 2, borderRadius: groupRadius },
-  groupHeader: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 24, paddingLeft: 7, paddingRight: 10, paddingTop: 4 },
+  subagentsCompact: { paddingLeft: 44 },
+  foldGrouped: { paddingLeft: 12 },
+  foldGroupedCompact: { paddingLeft: 14 },
+  chatFoldGrouped: { paddingLeft: 15 },
+  chatFoldGroupedCompact: { paddingLeft: 17 },
+  group: { paddingLeft: groupRadius, marginVertical: 2, borderRadius: groupRadius },
+  groupHeader: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 24, paddingLeft: 8, paddingRight: 12, paddingTop: 4 },
   // Concentric with the group corner: the card sits 1px (its vertical margin) inside it.
-  groupedCard: { marginHorizontal: 0, borderRadius: groupRadius - 1 },
+  groupedCard: { borderRadius: groupRadius - 1 },
   // Traces the group's own left edge, so its curves are the tint's curves; the arms end where cards start.
   bracket: {
     position: "absolute", left: 0, top: 0, bottom: 0, width: groupRadius,

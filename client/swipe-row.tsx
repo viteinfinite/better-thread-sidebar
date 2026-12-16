@@ -113,7 +113,7 @@ export function SwipeRow({ enabled, locked = false, label, icon, tint, tintForeg
       onScroll={onScroll} onMomentumScrollEnd={event => settle(event.nativeEvent.contentOffset.x)}>
       <View style={{ width }}>{children}</View>
       <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        style={[st.action, { width: width - 8, backgroundColor: idle, opacity: reveal }]}>
+        style={[st.action, { width, backgroundColor: idle, opacity: reveal }]}>
         <Animated.View style={[StyleSheet.absoluteFill, st.radius, { backgroundColor: tint, opacity: armed }]} />
         <Animated.View style={[st.actionContent, { transform: [{ scale: iconScale }] }]}>
           <Animated.View style={{ position: "absolute", opacity: armed.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
@@ -134,7 +134,7 @@ export function SwipeRow({ enabled, locked = false, label, icon, tint, tintForeg
 const st = StyleSheet.create({
   radius: { borderRadius: 8 },
   action: {
-    marginVertical: 1, marginLeft: 4, marginRight: 4, borderRadius: 8, overflow: "hidden",
+    marginVertical: 1, borderRadius: 8, overflow: "hidden",
     flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 18,
   },
   actionContent: { width: 24, height: 24, alignItems: "center", justifyContent: "center" },
