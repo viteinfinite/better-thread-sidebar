@@ -256,8 +256,8 @@ function SubagentCell({ reference, workspace, view, title, provider, activity, w
 
 /**
  * One chat of a shared workspace card on a single line: agent, title, branch, subagent chevron. A running chat's title turns
- * blue; the card above carries the time. On hover the settle tick takes the agent icon's place, and touch
- * layouts settle with a swipe.
+ * blue; the card above carries the time. On hover the settle tick covers the right end of the line, before
+ * the chevron, and touch layouts settle with a swipe.
  */
 function WorkspaceChatRow({ reference, item, view, pending, change, subagents, grouped }: {
   reference: AgentRef; item: PluginWorkspaceSnapshot; view: Props; pending: boolean; change: Change;
@@ -270,6 +270,8 @@ function WorkspaceChatRow({ reference, item, view, pending, change, subagents, g
   const { t, icon, compact } = useTypeScale();
   const [hover, setHover] = React.useState(false);
   const [settleHover, setSettleHover] = React.useState(false);
+  // The tick unmounts with the hover, so it may never report the pointer leaving it.
+  React.useEffect(() => { if (!hover) setSettleHover(false); }, [hover]);
   // Hover is read from the whole row, so moving onto the tick does not hide it.
   const rowRef = React.useRef<any>(null);
   const hasAgent = agent != null;
@@ -293,16 +295,11 @@ function WorkspaceChatRow({ reference, item, view, pending, change, subagents, g
     onCommit={settle}>
     <View ref={rowRef} style={[s.line, s.chatRow, compact && s.chatRowCompact, grouped && s.chatRowGrouped,
       { backgroundColor: selected || hover ? colors.surface2 : "transparent" }]}>
-      {showTick && <Pressable accessibilityRole="button" accessibilityLabel={"Settle " + title} disabled={pending}
-        onPress={settle} onHoverIn={() => setSettleHover(true)} onHoverOut={() => setSettleHover(false)}
-        style={[s.rowTick, { opacity: pending ? 0.45 : 1 }]}>
-        <Icon name="Check" size={icon(11)} color={settleHover ? colors.statusSuccess : colors.foregroundMuted} />
-      </Pressable>}
       <Pressable accessibilityRole="button" accessibilityLabel={[title, agent.provider, status].filter(Boolean).join(", ")}
         accessibilityState={{ selected }} onPress={() => view.navigation.openAgent(reference)}
         onLongPress={() => { if (swipe) setMenuAnchor({ x: 0, y: 0 }); }}
         style={[s.line, s.grow, s.chatPress]}>
-        {!showTick && <AgentIcon provider={agent.provider} colors={colors} />}
+        <AgentIcon provider={agent.provider} colors={colors} />
         <Text numberOfLines={1} style={[t.subagentTitle, s.grow, {
           color: working ? "#469fff" : failed ? colors.statusDanger : colors.foreground,
           fontWeight: waiting ? "600" : "400",
@@ -314,6 +311,14 @@ function WorkspaceChatRow({ reference, item, view, pending, change, subagents, g
         {subagents.length > 0 && <FoldChevron count={subagents.length} open={open}
           toggle={() => setOpen(value => !value)} colors={colors} />}
       </Pressable>
+      {showTick && <View style={[s.actions, s.rowActions, { backgroundColor: colors.surface2 },
+        subagents.length > 0 && { right: rowPaddingRight + t.initials.minWidth }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={"Settle " + title} disabled={pending}
+          onPress={settle} onHoverIn={() => setSettleHover(true)} onHoverOut={() => setSettleHover(false)}
+          style={[s.action, { opacity: pending ? 0.45 : 1 }]}>
+          <Icon name="Check" size={14} color={settleHover ? colors.statusSuccess : colors.foregroundMuted} />
+        </Pressable>
+      </View>}
     </View>
   </SwipeRow>
   {menuAnchor && <ThreadMenu reference={reference} workspace={agent.workspace} item={item} title={title}
@@ -1177,6 +1182,7 @@ const actionSize = 26;
 /** Card metrics, the same as Paseo's own sidebar rows. */
 const cardPadding = 8;
 const titleHeight = 20;
+const rowPaddingRight = 12;
 
 const s = StyleSheet.create({
   panel: { flex: 1, minHeight: 0 },
@@ -1213,11 +1219,11 @@ const s = StyleSheet.create({
   // Chat rows start at their card's title, and subagents start past their parent's agent icon. Compact and
   // grouped variants follow the card's own margin, badge size and padding.
   chats: { paddingBottom: 2 },
-  chatRow: { paddingLeft: 34, paddingRight: 12, marginVertical: 1, borderRadius: 6 },
+  chatRow: { paddingLeft: 34, paddingRight: rowPaddingRight, marginVertical: 1, borderRadius: 6 },
   chatRowGrouped: { paddingLeft: 8 },
   chatPress: { minHeight: 26, paddingVertical: 3 },
-  // The agent icon's width, with a wider press area around it.
-  rowTick: { padding: 4, margin: -4 },
+  // Centers the tick on the chat row, whatever its height.
+  rowActions: { top: 0, bottom: 0, alignItems: "center" },
   chatSubagents: { paddingLeft: 41 },
   subagents: { paddingLeft: 38, paddingVertical: 2 },
   subagentRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 26, paddingLeft: 10, paddingRight: 12,
