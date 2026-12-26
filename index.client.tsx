@@ -1,7 +1,7 @@
 import * as React from "react";
 import { ActivityIndicator, Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import {
-  useAgent, useAgents, useComposers, useHosts, usePaseo, useProject, useProjects, useWorkspace, useWorkspaces,
+  useAgent, useAgents, useComposers, useHosts, usePaseo, useProject, useProjects, useSettings, useWorkspace, useWorkspaces,
   type AgentRef, type PluginClientContext, type PluginSidebarViewProps, type ProjectRef, type WorkspaceRef,
 } from "@getpaseo/plugin/client";
 import type { PluginAgentSnapshot, PluginWorkspaceSnapshot } from "@getpaseo/plugin";
@@ -16,6 +16,8 @@ import { providerIcons } from "./client/provider-icons";
 import { SwipeRow } from "./client/swipe-row";
 import { Collapse, useListFade } from "./client/collapse";
 import { defaultFontSize, TypeScaleContext, typeScaleFor, useTypeScale } from "./client/typography";
+import { subagentDepth, useProviderSubagents, type ProviderSubagent } from "./client/provider-subagents";
+import { sidebarPreferences } from "./client/sidebar-preferences";
 
 // These keys keep the prefix T3-Sidebar uses, so chats settled or snoozed there stay that way here.
 const settledKey = "thread-inbox.settled";
@@ -255,6 +257,56 @@ function SubagentCell({ reference, workspace, view, title, provider, activity, w
 }
 
 /**
+ * One provider subagent, such as a Claude Code Task, in the same compact cell as a child agent. Paseo cannot
+ * open a provider subagent from a plugin yet, so tapping it opens the chat that runs it.
+ */
+function ProviderSubagentRow({ item, depth, parent, view }: {
+  item: ProviderSubagent; depth: number; parent: AgentRef; view: Props;
+}) {
+  const { colors } = view.theme;
+  const { t } = useTypeScale();
+  const [hover, setHover] = React.useState(false);
+  const working = item.status === "running";
+  const failed = item.status === "failed";
+  const canceled = item.status === "canceled";
+  useNow(working ? null : 60000);
+  const title = item.title || item.description || "Subagent";
+  const age = formatAge(item.updatedAt);
+  const status = failed ? "Failed" : working ? "Working" : canceled ? "Canceled" : age;
+  return <Pressable accessibilityRole="button" accessibilityLabel={[title, item.provider, status].join(", ")}
+    accessibilityHint="Opens the chat that runs this subagent" onPress={() => view.navigation.openAgent(parent)}
+    onHoverIn={() => setHover(true)} onHoverOut={() => setHover(false)}
+    style={[s.subagentRow, depth > 0 && { marginLeft: depth * 12 },
+      { backgroundColor: hover ? colors.surface2 : "transparent" }]}>
+    <AgentIcon provider={item.provider} colors={colors} />
+    <Text numberOfLines={1} style={[t.subagentTitle, s.grow,
+      { color: canceled ? colors.foregroundMuted : colors.foreground }]}>{title}</Text>
+    <StatusIndicator failed={failed} working={working} done={false} attention={false} age={age}
+      workingSince={item.createdAt} colors={colors} />
+  </Pressable>;
+}
+
+/** The unfolded list under a chat: its child agents, then the subagents its provider runs. */
+function SubagentList({ subagents, providerSubagents, parent, view }: {
+  subagents: readonly AgentRef[]; providerSubagents: readonly ProviderSubagent[]; parent: AgentRef; view: Props;
+}) {
+  return <>
+    {subagents.map(child => <SubagentRow key={child.key} reference={child} view={view} />)}
+    {providerSubagents.map(item => <ProviderSubagentRow key={"provider:" + item.id} item={item} parent={parent}
+      depth={subagentDepth(item, providerSubagents)} view={view} />)}
+  </>;
+}
+
+/** Spinner and count for provider subagents still running after their chat ended its turn. */
+function RunningSubagents({ count }: { count: number }) {
+  const { t, icon } = useTypeScale();
+  return <View style={s.status} accessibilityLabel={count + (count === 1 ? " subagent running" : " subagents running")}>
+    <ActivityIndicator size={icon(13)} color="#469fff" />
+    <Text style={[t.statusLabel, { color: "#469fff", fontVariant: ["tabular-nums"] }]}>{count}</Text>
+  </View>;
+}
+
+/**
  * One chat of a shared workspace card on a single line: agent, title, branch, subagent chevron. A running chat's title turns
  * blue; the card above carries the time. On hover the settle tick covers the right end of the line, before
  * the chevron, and touch layouts settle with a swipe.
@@ -267,6 +319,7 @@ function WorkspaceChatRow({ reference, item, view, pending, change, subagents, g
 }) {
   const [open, setOpen] = React.useState(false);
   const agent = useAgent(reference);
+  const providerSubagents = useProviderSubagents(reference, true, agent?.status);
   const { t, icon, compact } = useTypeScale();
   const [hover, setHover] = React.useState(false);
   const [settleHover, setSettleHover] = React.useState(false);
@@ -289,6 +342,8 @@ function WorkspaceChatRow({ reference, item, view, pending, change, subagents, g
   const swipe = compact || Platform.OS !== "web";
   const showTick = !swipe && hover;
   const settle = () => change(reference, true, title);
+  const foldCount = subagents.length + providerSubagents.length;
+  const running = working ? 0 : providerSubagents.filter(item => item.status === "running").length;
   return <>
   <SwipeRow enabled={swipe} locked={pending} label="Settle" icon="Check"
     tint={colors.statusSuccess} tintForeground="#fff" idle={colors.surface2} idleForeground={colors.foregroundMuted}
@@ -308,11 +363,12 @@ function WorkspaceChatRow({ reference, item, view, pending, change, subagents, g
         {!!item.branch && <Text numberOfLines={1} style={[t.small, s.shrink, { color: colors.foregroundMuted }]}>
           {item.branch}
         </Text>}
-        {subagents.length > 0 && <FoldChevron count={subagents.length} open={open}
+        {running > 0 && <RunningSubagents count={running} />}
+        {foldCount > 0 && <FoldChevron count={foldCount} open={open}
           toggle={() => setOpen(value => !value)} colors={colors} />}
       </Pressable>
       {showTick && <View style={[s.actions, s.rowActions, { backgroundColor: colors.surface2 },
-        subagents.length > 0 && { right: rowPaddingRight + t.initials.minWidth }]}>
+        foldCount > 0 && { right: rowPaddingRight + t.initials.minWidth }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={"Settle " + title} disabled={pending}
           onPress={settle} onHoverIn={() => setSettleHover(true)} onHoverOut={() => setSettleHover(false)}
           style={[s.action, { opacity: pending ? 0.45 : 1 }]}>
@@ -324,10 +380,10 @@ function WorkspaceChatRow({ reference, item, view, pending, change, subagents, g
   {menuAnchor && <ThreadMenu reference={reference} workspace={agent.workspace} item={item} title={title}
     settled={false} snoozed={false} pending={pending} change={change} anchor={menuAnchor}
     compact={view.layout.compact} colors={colors} onClose={() => setMenuAnchor(null)} covers="chat" />}
-  {subagents.length > 0 && <Collapse open={open}
+  {foldCount > 0 && <Collapse open={open}
     style={[s.chatSubagents, compact && s.chatSubagentsCompact,
       grouped && (compact ? s.chatFoldGroupedCompact : s.chatFoldGrouped)]}>
-    {subagents.map(child => <SubagentRow key={child.key} reference={child} view={view} />)}
+    <SubagentList subagents={subagents} providerSubagents={providerSubagents} parent={reference} view={view} />
   </Collapse>}
   </>;
 }
@@ -382,6 +438,7 @@ const ThreadRow = React.memo(function ThreadRow({ reference, shelf, pending, cha
     chats={shelf === "inbox" || shelf === "working" ? chatsOf.get(agent.workspace.key) ?? noChildren : noChildren}
     childrenOf={childrenOf}
     pendingKeys={pendingKeys}
+    agentStatus={agent.status}
     activity={agent.lastActivityAt} failed={failed} done={done} waiting={waiting} attention={agent.requiresAttention && !done}
     snoozedUntil={typeof snoozeStored === "string" ? snoozeStored : null} />;
 });
@@ -615,8 +672,8 @@ function ThreadMenu({ reference, workspace, item, title, settled, snoozed, pendi
 const InProjectGroup = React.createContext(false);
 
 function ThreadCard({ reference, workspace, shelf, pending, change, revive, notify, view, title, provider, activity,
-  failed, done, waiting, attention, snoozedUntil, subagents, chats, pendingKeys, childrenOf }: {
-  childrenOf: ChildrenOf;
+  failed, done, waiting, attention, snoozedUntil, subagents, chats, pendingKeys, childrenOf, agentStatus }: {
+  childrenOf: ChildrenOf; agentStatus: PluginAgentSnapshot["status"];
   reference: AgentRef; workspace: WorkspaceRef; shelf: Shelf; pending: boolean; change: Change; revive: Revive;
   subagents: readonly AgentRef[]; chats: readonly AgentRef[]; pendingKeys: ReadonlyMap<string, boolean>;
   notify: (message: string) => void; view: Props;
@@ -645,6 +702,10 @@ function ThreadCard({ reference, workspace, shelf, pending, change, revive, noti
   // The buttons unmount with the hover, so they may never report the pointer leaving them.
   React.useEffect(() => { if (!hover) { setPinHover(false); setActionHover(false); } }, [hover]);
   const paseo = usePaseo();
+  // Settled and snoozed chats are many and rarely still running subagents, so only inbox and working cards
+  // follow them. A shared card's chats each follow their own from their rows.
+  const providerSubagents = useProviderSubagents(reference,
+    (shelf === "inbox" || shelf === "working") && chats.length <= 1, agentStatus);
   const hasItem = item != null;
   // The card view only exists once its workspace has loaded, so rebind when it appears.
   React.useEffect(() => onCardPointer(cardRef.current, {
@@ -669,7 +730,8 @@ function ThreadCard({ reference, workspace, shelf, pending, change, revive, noti
   const age = formatAge(activity);
   const status = settled ? "Settled" : snoozed ? "Snoozed" : failed ? "Failed" : working ? "Working" : done ? "Done" : attention ? "Needs attention" : age;
   const snoozeLabel = snoozedUntil == null ? "" : formatRemaining(snoozedUntil);
-  const project = item.projectDisplayName;
+  // A workspace outside any project goes by its own name.
+  const project = item.projectDisplayName ?? item.name;
   const badge = projectBadgeColors(project);
   const hostLabel = hosts.find(entry => entry.serverId === reference.hostId)?.label;
   const host = hostLabel ?? item.name;
@@ -692,7 +754,12 @@ function ThreadCard({ reference, workspace, shelf, pending, change, revive, noti
   // Pin and settle buttons cover the end of the title line on hover, so nothing moves. Touch layouts have the
   // swipe and the long-press menu instead.
   const actionsShown = hover && !compact && Platform.OS === "web";
-  const foldable = !shared && subagents.length > 0;
+  const foldCount = subagents.length + providerSubagents.length;
+  const foldable = !shared && foldCount > 0;
+  // A chat that ended its turn while its provider subagents work on still has something running.
+  // Its card sits in Working then too, through the workspace status, so this reads the chat's own status.
+  const ownTurn = agentStatus === "running" || agentStatus === "initializing";
+  const running = ownTurn || failed ? 0 : providerSubagents.filter(entry => entry.status === "running").length;
   // Cut off from the end when space is short: the branch goes first, the project last.
   const before = grouped ? "" : project + " \u00b7 ";
   const after = !shared && item.branch ? " \u00b7 " + item.branch : "";
@@ -727,6 +794,7 @@ function ThreadCard({ reference, workspace, shelf, pending, change, revive, noti
           {item.pinnedAt != null && <Icon icon={pinFilled} size={icon(11)} color={colors.foregroundMuted} />}
           {/* A shared card carries its chats' time: the running timer, or the newest activity. */}
           {compactRow ? <Text style={[t.small, { color: colors.foregroundMuted }]}>{settled ? age : snoozeLabel}</Text>
+            : !shared && running > 0 ? <RunningSubagents count={running} />
             : !shared ? <StatusIndicator failed={failed} working={working} done={done} attention={attention} age={age}
               workingSince={item.status === "running" ? item.statusEnteredAt : null} colors={colors} />
             : working ? <WorkingTime since={item.status === "running" ? item.statusEnteredAt : null} />
@@ -737,7 +805,7 @@ function ThreadCard({ reference, workspace, shelf, pending, change, revive, noti
           <Text numberOfLines={1} style={[t.small, s.grow, { color: colors.foregroundMuted }]}>
             {before}<Text style={{ color: hostTint }}>{host}</Text>{after}
           </Text>
-          {foldable && <FoldChevron count={subagents.length} open={subagentsOpen}
+          {foldable && <FoldChevron count={foldCount} open={subagentsOpen}
             toggle={() => setSubagentsOpen(open => !open)} colors={colors} />}
         </View>
       </View>
@@ -782,7 +850,7 @@ function ThreadCard({ reference, workspace, shelf, pending, change, revive, noti
     {foldable && <Collapse open={subagentsOpen}
       style={[s.subagents, compact && s.subagentsCompact,
         grouped && (compact ? s.foldGroupedCompact : s.foldGrouped)]}>
-      {subagents.map(child => <SubagentRow key={child.key} reference={child} view={view} />)}
+      <SubagentList subagents={subagents} providerSubagents={providerSubagents} parent={reference} view={view} />
     </Collapse>}
   </>;
 }
@@ -869,7 +937,16 @@ function InboxBody(view: Props) {
   const [picker, setPicker] = React.useState(false);
   const [projectSearch, setProjectSearch] = React.useState("");
   const [workingOpen, setWorkingOpen] = React.useState(true);
-  const [settledOpen, setSettledOpen] = React.useState(true);
+  // Settled starts closed and remembers the last choice on this device. Closed while the choice loads.
+  const preferences = useSettings(sidebarPreferences);
+  const [settledChoice, setSettledChoice] = React.useState<boolean | null>(null);
+  const settledOpen = settledChoice ?? (preferences.status === "ready" && preferences.values.settledOpen);
+  const toggleSettled = () => {
+    const next = !settledOpen;
+    setSettledChoice(next);
+    // A failed save leaves the section as chosen for this session; it is only not remembered.
+    if (preferences.status === "ready") void preferences.save({ ...preferences.values, settledOpen: next }, preferences.revision);
+  };
   const [snoozedOpen, setSnoozedOpen] = React.useState(false);
   // Shelf drawers take at most this share of the panel; a number, since they sit inside animated folds.
   const [panelHeight, setPanelHeight] = React.useState(0);
@@ -919,7 +996,8 @@ function InboxBody(view: Props) {
   const selectedProject = projects.find(project => project.key === scope?.key);
   const pinnedWorkspaces = useWorkspaces({ where: item => item.pinnedAt !== null });
   const pinnedKeys = React.useMemo(() => new Set(pinnedWorkspaces.map(item => item.key)), [pinnedWorkspaces]);
-  const workspaceGroups = useWorkspaces({ groupBy: item => item.project.key });
+  // Workspaces outside any project share the "" key; their cards list without a project bracket.
+  const workspaceGroups = useWorkspaces({ groupBy: item => item.project?.key ?? "" });
   const projectByWorkspace = React.useMemo(() => {
     const lookup = new Map<string, string>();
     for (const group of workspaceGroups) {
@@ -976,7 +1054,13 @@ function InboxBody(view: Props) {
   const workingGroups = useAgents({
     where: agent => openChat(agent) && agentPhase(agent).working, groupBy: agent => agent.workspace.key,
   });
-  const workingWorkspaces = React.useMemo(() => new Set(workingGroups.map(group => group.key)), [workingGroups]);
+  // Paseo also marks a workspace running while a provider subagent of one of its chats works, such as a Claude
+  // Code Task left running after the chat ended its turn, or while one of its terminals is busy. Not "waiting":
+  // that also covers background shells such as dev servers, which would never leave Working.
+  const runningWorkspaces = useWorkspaces({ where: item => item.status === "running" });
+  const workingWorkspaces = React.useMemo(() => new Set([
+    ...workingGroups.map(group => group.key), ...runningWorkspaces.map(item => item.key),
+  ]), [workingGroups, runningWorkspaces]);
   const shelves = useAgents({
     where: agent => listed(agent) && !underParent(agent) && !followers.has(agent.ref.key),
     orderBy: (left, right) => {
@@ -1065,7 +1149,7 @@ function InboxBody(view: Props) {
     }
     compactSticky.push(compactSections.length);
     pushNode(<ShelfButton key="settled" label="Settled" count={settledCount} open={settledOpen}
-      toggle={() => setSettledOpen(open => !open)} view={view} />);
+      toggle={toggleSettled} view={view} />);
     if (settledFade.listed) {
       for (const reference of settledChats) compactSections.push({ key: reference.key, settled: reference });
       if (settledCount === 0) pushNode(<Animated.View key="settled-empty" style={settledFade.style}>{settledEmpty}</Animated.View>);
@@ -1156,7 +1240,7 @@ function InboxBody(view: Props) {
           <ScrollView style={drawer} contentContainerStyle={s.list}>{rows("working")}</ScrollView>
         </Collapse>
       </>}
-      <ShelfButton label="Settled" count={settledCount} open={settledOpen} toggle={() => setSettledOpen(open => !open)} view={view} />
+      <ShelfButton label="Settled" count={settledCount} open={settledOpen} toggle={toggleSettled} view={view} />
       <Collapse open={settledOpen}>
       <FlatList style={drawer} contentContainerStyle={s.list} keyboardShouldPersistTaps="handled"
         data={settledChats} keyExtractor={reference => reference.key} extraData={renderChat}
