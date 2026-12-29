@@ -1,9 +1,11 @@
 import * as React from "react";
-import type { PaseoAgentProviderSubagentsHandle, PaseoProviderSubagent } from "@getpaseo/client";
 import { usePaseo, type AgentRef } from "@getpaseo/plugin/client";
 
+// Derived from the SDK: an installed plugin cannot resolve @getpaseo/client, not even for types.
+type ProviderSubagentsHandle = ReturnType<ReturnType<typeof usePaseo>["agents"]["ref"]>["providerSubagents"];
+
 /** A subagent the provider runs inside a chat's session, such as a Claude Code Task. It is not a Paseo agent. */
-export type ProviderSubagent = PaseoProviderSubagent;
+export type ProviderSubagent = Awaited<ReturnType<ProviderSubagentsHandle["list"]>>["subagents"][number];
 
 const none: readonly ProviderSubagent[] = Object.freeze([]);
 
@@ -12,7 +14,7 @@ const none: readonly ProviderSubagent[] = Object.freeze([]);
  * subscription also carries the subagents' transcripts, so the sidebar must never open two for one chat.
  */
 type Entry = {
-  handle: PaseoAgentProviderSubagentsHandle;
+  handle: ProviderSubagentsHandle;
   byId: Map<string, ProviderSubagent>;
   list: readonly ProviderSubagent[];
   listeners: Set<() => void>;
@@ -53,7 +55,7 @@ function publish(entry: Entry) {
   for (const listener of entry.listeners) listener();
 }
 
-function open(key: string, handle: PaseoAgentProviderSubagentsHandle): Entry {
+function open(key: string, handle: ProviderSubagentsHandle): Entry {
   let listing = false;
   let again = false;
   const entry: Entry = {
@@ -114,7 +116,7 @@ export function useProviderSubagents(reference: AgentRef, enabled: boolean, stat
     if (!entry) {
       // Hosts older than the provider subagent API have no handle; their chats show none.
       try {
-        const handle = paseo.agents.ref(reference).providerSubagents as PaseoAgentProviderSubagentsHandle | undefined;
+        const handle = paseo.agents.ref(reference).providerSubagents as ProviderSubagentsHandle | undefined;
         if (!handle) return () => {};
         entry = open(key, handle);
       } catch { return () => {}; }
