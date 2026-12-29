@@ -18,7 +18,7 @@ Right-click a chat on desktop, or long-press it on a touch screen, for actions i
 
 ## Requirements and data
 
-Requires a Paseo nightly from 25 December 2026 or later (0.22.5-nightly.20261225.1); the next stable release will do. Paseo's own sidebar toggle, Search and New workspace buttons stay above the inbox. On desktop web, the menu button appears only when another plugin adds items to the sidebar header, and it opens those items. The sidebar stores settlement, snoozes and chat names in agent metadata on the originating host. It reads project, workspace and agent data from connected hosts.
+Requires Paseo 0.23.0 or later. Paseo's own sidebar toggle, Search and New workspace buttons stay above the inbox. On desktop web, the menu button appears only when another plugin adds items to the sidebar header, and it opens those items. The sidebar stores settlement, snoozes and chat names in agent metadata on the originating host. It reads project, workspace and agent data from connected hosts.
 
 ## Credits
 
