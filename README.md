@@ -28,11 +28,12 @@ Remembering the Settled section's state per device comes from [XDwanj's pull req
 
 The provider icon assets are from Paseo and are covered by LICENSE.paseo. The initial sidebar design was informed by bb-plugin-t3sidebar, whose license is included in LICENSE.upstream.
 
-## Unreleased
+## What's new in 1.4.0
 
 - Subagents that Claude Code and other providers run inside a chat, such as Tasks, appear under the chat's chevron with their status, next to the chats it spawned. Tapping one opens its chat, since Paseo does not let plugins open a provider subagent yet.
 - A chat that ended its turn while its subagents still work moves to Working and shows a spinner with how many are running.
 - The Settled section starts closed and remembers whether you left it open on each device.
+- Requires Paseo 0.23.0 or later.
 
 ## What's new in 1.3.1
 
